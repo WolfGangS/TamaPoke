@@ -4,7 +4,8 @@
 // RTC PCF85063: hora persistente mientras la placa tenga alimentacion
 bool rtcBegin();
 uint32_t rtcEpoch();             // segundos unix; 0 si el RTC no es valido
-void rtcSetEpoch(uint32_t e);
+void rtcSetEpoch(uint32_t e);// With HAS_RTC 0 (pin_config.h; the 1.75C) both use the ESP32's own clock,
+// which is lost on a real power-off.
 
 // PMU AXP2101: estado de la bateria
 bool batBegin();

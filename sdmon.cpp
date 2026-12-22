@@ -163,6 +163,13 @@ void sdScanRegionArt(bool verbose) {
 }
 
 bool sdBegin(bool formatIfUnreadable) {
+#if !HAS_SD
+  // If board has no SDcard slot, and the SD pins carry the display and touch resets.
+  (void)formatIfUnreadable;
+  sdReady = false;
+  Serial.println("SD: this board has no card slot");
+  return false;
+#endif
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
   sdReady = SD_MMC.begin("/sdcard", true /* modo 1-bit */, formatIfUnreadable);
   if (sdReady) {
@@ -418,7 +425,9 @@ bool sdSerialCommand(const String &line) {
   } else if (line == "SD MOUNT" || line == "SD MOUNT FORMAT") {
     // A card inserted after boot, or one that needs formatting. FORMAT never erases a
     // card that mounts; the installer sends it only once the player has agreed.
+#if HAS_SD
     SD_MMC.end();
+#endif
     bool ok = sdBegin(line.endsWith(" FORMAT"));
     if (ok) {
       thumbs.load();

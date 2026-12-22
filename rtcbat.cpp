@@ -3,17 +3,25 @@
 #include "pin_config.h"  // define XPOWERS_CHIP_AXP2101
 #include <Wire.h>
 #include <time.h>
+#if !HAS_RTC
+#include <sys/time.h>
+#include "pet.h"  // CLOCK_EPOCH_FLOOR: the earliest time that counts as set
+#endif
+#if HAS_RTC
 #include <SensorPCF85063.hpp>
+#endif
 #include <XPowersLib.h>
 #ifdef ESP32
 #include <driver/gpio.h>
 #include <esp_sleep.h>
 #endif
 
-static SensorPCF85063 rtc;
 static XPowersPMU pmu;
-static bool rtcOk = false;
 static bool pmuOk = false;
+
+#if HAS_RTC
+static SensorPCF85063 rtc;
+static bool rtcOk = false;
 
 bool rtcBegin() {
   rtcOk = rtc.begin(Wire, IIC_SDA, IIC_SCL);
@@ -44,6 +52,27 @@ void rtcSetEpoch(uint32_t e) {
   rtc.setDateTime(RTC_DateTime(tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
                                tmv.tm_hour, tmv.tm_min, tmv.tm_sec));
 }
+#else
+// No clock chip on this board (HAS_RTC 0, the ESP32-S3-Touch-AMOLED-1.75C): the
+// ESP32's own system clock stands in. It keeps counting through light sleep and
+// survives a software reset, but not a real power-off, when it restarts near
+// zero -- which reads as "not set" (0) below the floor, exactly like a
+// PCF85063 that lost power.
+bool rtcBegin() {
+  Serial.println("RTC: no clock chip on this board; using the ESP32 clock");
+  return false;
+}
+
+uint32_t rtcEpoch() {
+  time_t now = time(nullptr);
+  return now >= (time_t)CLOCK_EPOCH_FLOOR ? (uint32_t)now : 0;
+}
+
+void rtcSetEpoch(uint32_t e) {
+  struct timeval tv = {(time_t)e, 0};
+  settimeofday(&tv, nullptr);
+}
+#endif
 
 bool batBegin() {
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);

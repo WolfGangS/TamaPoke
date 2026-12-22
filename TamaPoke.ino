@@ -1550,6 +1550,17 @@ void setup() {
   imuBegin();
   imuSetEnabled(gStepCounterEnabled);
   uint32_t e = rtcEpoch();
+#if !HAS_RTC
+  if (e == 0 && pet.lastSeenEpoch >= CLOCK_EPOCH_FLOOR) {
+    // No clock chip and a real power-off: the ESP32's own clock restarted. Carry
+    // on from the last saved time rather than the floor, which would send the
+    // clock and the day counter backwards. The time off is simply not counted,
+    // as on any board whose clock lost power; SETTINGS corrects the hour.
+    rtcSetEpoch(pet.lastSeenEpoch);
+    e = rtcEpoch();
+    Serial.println("clock: no RTC chip; resuming from the last saved time");
+  }
+#endif
   if (e == 0) {
     // CLOCK_EPOCH_FLOOR, not a literal: the same number is what clockVerdict()
     // treats as the earliest real time, and two copies of it would let the seed
