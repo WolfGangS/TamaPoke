@@ -658,6 +658,8 @@ what rate-limits rematching. A fully trained creature is told so.
   **QMI8658** (6-axis IMU for the step counter), microSD slot, **ES8311** audio codec (→ amplifier → external speaker on the
   MX1.25 connector)
 - Pins taken from the [official Waveshare repo](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.75) (see `pin_config.h`)
+- **ESP32-S3-Touch-AMOLED-1.75C** (no SD slot, no RTC, different reset pins): build with
+  `bash tools/flash.sh --board 175c` and install sprites into flash — see [docs/board-175c.md](docs/board-175c.md)
 
 ## Libraries (Arduino IDE / arduino-cli)
 

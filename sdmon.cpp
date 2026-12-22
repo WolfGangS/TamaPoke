@@ -5,6 +5,9 @@
 #include "adpcm.h"
 #include <FS.h>
 #include <SD_MMC.h>
+#if HAS_SPRITE_STORE
+#include "spritestore.h"  // no SD card: sprites and thumbnails from the flash store
+#endif
 
 bool sdReady = false;
 bool sdDirty = false;
@@ -23,7 +26,16 @@ bool PmdMon::load(int16_t dexNum, bool shiny) {
   // dex 1000-1025 never loaded on a board.
   if (dexNum < 1 || dexNum > DEX_COUNT) return false;
   unload();
-  if (!sdReady) return false;
+  if (!sdReady) {
+#if HAS_SPRITE_STORE
+    char what[24];
+    uint32_t size = 0;
+    blob = spriteStoreFetchSprite(dexNum, shiny, &size, what, sizeof(what));
+    return blob && parse(dexNum, size, what);
+#else
+    return false;
+#endif
+  }
 
   char path[28];
   snprintf(path, sizeof(path), "/mons/p%s%03u.bin", shiny ? "s" : "", (unsigned)dexNum);
@@ -43,7 +55,10 @@ bool PmdMon::load(int16_t dexNum, bool shiny) {
     return false;
   }
   f.close();
+  return parse(dexNum, size, path);
+}
 
+bool PmdMon::parse(int16_t dexNum, uint32_t size, const char *path) {
   dex = dexNum;                  // what is actually in here, for the tests
   uint8_t nActs = blob[4];
   memcpy(&palCount, blob + 5, 2);
@@ -100,7 +115,13 @@ void PmdMon::unload() {
 }
 
 bool SdThumbs::load() {
-  if (!sdReady) return false;
+  if (!sdReady) {
+#if HAS_SPRITE_STORE
+    return spriteStoreLoadThumbs(*this);
+#else
+    return false;
+#endif
+  }
   File f = SD_MMC.open("/mons/thumbs.bin", FILE_READ);
   if (!f) {
     Serial.println("sin thumbs.bin (galeria sin miniaturas)");
@@ -141,7 +162,12 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
 // therefore untouched and keeps today's behaviour, which is the documented
 // requirement -- an empty game would be a worse answer than a graceful one.
 void sdScanRegionArt(bool verbose) {
-  if (!sdReady) return;                 // no card: leave every region enabled
+  if (!sdReady) {                       // no card: leave every region enabled
+#if HAS_SPRITE_STORE
+    spriteStoreScanRegionArt(verbose);  // ...unless the flash store says otherwise
+#endif
+    return;
+  }
   uint16_t mask = 0;
   for (uint8_t r = 0; r < REGION_COUNT; r++) {
     if (r == REGION_ALL) continue;      // derived from the others, never probed
@@ -168,6 +194,9 @@ bool sdBegin(bool formatIfUnreadable) {
   (void)formatIfUnreadable;
   sdReady = false;
   Serial.println("SD: this board has no card slot");
+#if HAS_SPRITE_STORE
+  sdScanRegionArt();  // sprites come from the flash store instead
+#endif
   return false;
 #endif
   SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_DATA);
@@ -347,6 +376,9 @@ bool sdLoadCry(int16_t dexNum, uint8_t **outBuf, uint32_t *outLen) {
 }
 
 bool sdSerialCommand(const String &line) {
+#if HAS_SPRITE_STORE
+  if (spriteStoreCommand(line)) return true;  // STORE ...: the flash sprite store
+#endif
   if (line.startsWith("PUT ")) {
     int sp = line.lastIndexOf(' ');
     String path = line.substring(4, sp);

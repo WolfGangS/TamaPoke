@@ -66,6 +66,11 @@
 #else
 #define HAS_SD 1
 #endif
+// Flash sprite store (spritestore.h): TPZ1 sprites in the `ffat` partition, for
+// boards with no SD card. Off on the 1.75, which reads its sprites from SD.
+#ifndef HAS_SPRITE_STORE
+#define HAS_SPRITE_STORE (!HAS_SD)
+#endif
 #define SDMMC_CLK 2
 #define SDMMC_CMD 1
 #define SDMMC_DATA 3

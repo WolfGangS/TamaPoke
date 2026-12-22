@@ -44,6 +44,8 @@ struct PmdMon {
   PmdAct acts[PMD_NACTS];
 
   bool load(int16_t dexNum, bool shiny = false);
+  // The TPK2 parse after the read; shared by the SD path and the flash sprite store.
+  bool parse(int16_t dexNum, uint32_t size, const char *path);
   void unload();
   bool has(uint8_t a) const { return loaded && a < PMD_NACTS && acts[a].frames > 0; }
 };
