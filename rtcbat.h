@@ -13,6 +13,8 @@ void pmuEnablePanel();           // enciende BLDO1 (OLED VDD 3.3V); llamar antes
 int batPercent();                // 0-100, -1 si no hay bateria conectada
 bool batCharging();
 bool usbPresent();
+int batMillivolts();             // raw battery voltage, uncached; -1 if none  SLEEPDEBUG
+void pmuRails(char *buf, size_t n);  // which PMU outputs are on, for the sleep log  SLEEPDEBUG
 void cpuLightSleep(uint32_t ms);   // light sleep; wakes on timer or touch (TP_INT)
 bool usbPresentNow();              // sin cache (una lectura I2C): para decidir si se puede dormir
 bool batShouldShutdown();          // descargada hasta el limite seguro (batcurve.h): guardar y apagar

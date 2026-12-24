@@ -366,6 +366,18 @@ void audioSetVolume(uint8_t v) {
 }
 uint8_t audioVolume() { return gVol; }
 
+#if PWR_SLEEP_MODE == 2
+// Espressif's ES8311 suspend sequence (esp-adf es8311_suspend): DAC volume to 0,
+// analog and digital blocks off. es8311Init() writes every one of these again.
+void audioSuspend() {
+  gReady = false;          // the task stops making sound and drops the amp
+  digitalWrite(PA, LOW);
+  esW(0x32, 0x00); esW(0x17, 0x00); esW(0x0E, 0xFF); esW(0x12, 0x02);
+  esW(0x14, 0x00); esW(0x0D, 0xFA); esW(0x15, 0x00); esW(0x37, 0x08);
+  esW(0x45, 0x01);
+}
+#endif
+
 void audioBegin() {
   // I2S primero: arranca el MCLK que necesita el códec para engancharse
   pinMode(PA, OUTPUT);

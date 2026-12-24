@@ -53,6 +53,31 @@ later does not touch the sprites.
 `python3 tools/send_flash.py --info` shows what the board holds, `--erase`
 removes it, and `--out store.bin` builds the image without sending it.
 
+## The PWR button
+
+On the 1.75C, PWR is also wired to GPIO3 (high while held), so a tap can put the
+board properly to sleep, and only another PWR tap wakes it. A touch cannot wake
+it, so it cannot switch itself on in a pocket. Display, touch and the step
+counter are off while it sleeps. Set at build time with `PWR_SLEEP_MODE`:
+
+| `PWR_SLEEP_MODE` | A PWR tap | Waking |
+|---|---|---|
+| `1` (1.75C default) | Light sleep: memory kept, only the clock and the PWR pin awake | Instant, back on the same screen. The minutes asleep are replayed with the normal rules, as if the screen had been dark. |
+| `2` | Deep sleep: only the clock runs | A restart (1–2 s, with the startup jingle); the time asleep is applied as after a power-off. Uses the least battery. |
+| `0` (1.75 default) | Darkens the screen; the firmware keeps drawing at a slower pace | A tap or a touch |
+
+With `1` or `2`, the board also goes to sleep by itself after 90 seconds
+untouched on battery, instead of dimming. On USB it dims as before, so the
+serial console and `tools/send_flash.py` find it awake.
+
+The tap only darkens the screen, as with `0`, during a battle, a link battle, a
+transfer, an evolution or a farewell, so nothing is cut short. To build deep
+sleep: `arduino-cli compile ... --build-property "compiler.cpp.extra_flags=-DBOARD_175C -DPWR_SLEEP_MODE=2"`
+(and the same for `compiler.c.extra_flags`).
+
+In light sleep the USB serial port stays connected but goes quiet until PWR
+wakes the board; in deep sleep it drops out and comes back after the restart.
+
 ## What does not work yet
 
 - **Cries:** the 9.7 MB cry pack does not fit next to the sprites in the 16 MB

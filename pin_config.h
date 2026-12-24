@@ -66,6 +66,18 @@
 #else
 #define HAS_SD 1
 #endif
+// PWR also reaches a GPIO (1.75C only): high while held. With it, a PWR tap
+// can sleep the board and the next tap wake it (pwrsleep.h). PWR_SLEEP_MODE:
+// 0 none (the tap only darkens the screen), 1 light sleep, 2 deep sleep.
+#ifdef BOARD_175C
+#define PWR_SENSE_PIN 3
+#ifndef PWR_SLEEP_MODE
+#define PWR_SLEEP_MODE 1
+#endif
+#endif
+#ifndef PWR_SLEEP_MODE
+#define PWR_SLEEP_MODE 0
+#endif
 // Flash sprite store (spritestore.h): TPZ1 sprites in the `ffat` partition, for
 // boards with no SD card. Off on the 1.75, which reads its sprites from SD.
 #ifndef HAS_SPRITE_STORE

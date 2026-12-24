@@ -8,6 +8,7 @@
 #if HAS_SPRITE_STORE
 #include "spritestore.h"  // no SD card: sprites and thumbnails from the flash store
 #endif
+#include "pwrsleep.h"  // SLEEPLOG  SLEEPDEBUG
 
 bool sdReady = false;
 bool sdDirty = false;
@@ -379,6 +380,9 @@ bool sdSerialCommand(const String &line) {
 #if HAS_SPRITE_STORE
   if (spriteStoreCommand(line)) return true;  // STORE ...: the flash sprite store
 #endif
+#if PWR_SLEEP_MODE  // SLEEPDEBUG begin
+  if (pwrSleepCommand(line)) return true;  // SLEEPLOG: pwrsleep.h
+#endif  // SLEEPDEBUG end
   if (line.startsWith("PUT ")) {
     int sp = line.lastIndexOf(' ');
     String path = line.substring(4, sp);

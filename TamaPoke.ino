@@ -46,6 +46,7 @@
 #include "audio.h"
 #include "power.h"
 #include "blit.h"
+#include "pwrsleep.h"
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
@@ -1547,6 +1548,9 @@ void setup() {
   rtcBegin();
   batBegin();
   pwrSetup();
+#if PWR_SLEEP_MODE
+  pwrSleepAfterBoot();
+#endif
   imuBegin();
   imuSetEnabled(gStepCounterEnabled);
   uint32_t e = rtcEpoch();
@@ -1712,7 +1716,11 @@ void loop() {
   if (now - lastPwr > 250) {
     lastPwr = now;
     pwrPoll();
+#if PWR_SLEEP_MODE
+    if (pwrShortPressed() && !pwrSleepNow("PWR tap")) {
+#else
     if (pwrShortPressed()) {
+#endif
       screenOff = !screenOff;
       pet.setScreenOff(screenOff);   // asleep only if it is also night
       if (!screenOff) lastInteract = now;
@@ -1836,6 +1844,71 @@ void loop() {
   }
 }
 
+#if PWR_SLEEP_MODE
+// PWR tap or idle -> sleep (pwrsleep.h). Not while a restart (deep) or a long pause
+// (light) would lose something: a battle, a link, a transfer, an evolution or
+// ceremony, or a save that may not be written now. Then the tap only darkens
+// the screen, as without PWR_SLEEP_MODE.
+static const char *resetReasonName(int r);  // defined with bootReport()  SLEEPDEBUG
+static uint32_t pwrWokeAt = 0;
+bool pwrSleepNow(const char *why) {
+  // The PMU can latch the waking press after pwrLightSleep() has already
+  // dropped it; read now, it would send the board straight back to sleep.
+  if (pwrWokeAt && millis() - pwrWokeAt < 1500) {
+    pwrLog("sleep: PWR tap right after waking ignored");
+    return true;
+  }
+  if (screenOff || battleOpen || lan.live() || transferMode() || saveInhibited || focusBlocked ||
+      pet.evolving() || pet.ceremony)
+    return false;
+  // The boot report is printed before a monitor can reconnect, so repeat why
+  // the firmware last started: a sleep that ended in a crash shows up here.
+  pwrLog("sleep: %s (last start: %s)", why, resetReasonName((int)esp_reset_reason()));  // SLEEPDEBUG: keep just `why`
+  uint32_t e = rtcEpoch();
+  if (e) pet.lastSeenEpoch = e;
+  pet.setScreenOff(true);  // the minutes asleep are minutes with the screen off
+#if PWR_SLEEP_MODE == 2
+  pet.saveNow();  // memory is lost: the boot measures the gap from this save
+#else
+  // Memory stays powered, so only a save already waiting is written: a flat
+  // battery mid-sleep then loses at most the usual few minutes, and a tap adds
+  // no flash wear of its own.
+  pet.flushSave();
+#endif
+  imuSetEnabled(false);
+  // touch.sleep() turns TP_INT into an output held low, and pinMode keeps the
+  // pin's interrupt type: cpuLightSleep() leaves it LOW_LEVEL, which would then
+  // fire without end. The wake path attaches it again.
+  detachInterrupt(digitalPinToInterrupt(TP_INT));
+  touch.sleep();
+  panel->setBrightness(0);
+  panel->displayOff();
+#if PWR_SLEEP_MODE == 2
+  pwrDeepSleep();
+#else
+  pwrLightSleep();
+  // Replay the minutes missed while still "screen off", so a night asleep
+  // puts the creature to bed as the dark screen would have.
+  pwrLog("wake: replaying minutes");  // SLEEPDEBUG
+  pet.update(millis());
+  pet.setScreenOff(false);
+  pwrLog("wake: display on");  // SLEEPDEBUG
+  panel->displayOn();
+  gBrightNow = 0;  // updateBrightness() re-applies the player's level
+  pwrLog("wake: touch on");  // SLEEPDEBUG
+  pinMode(TP_RESET, OUTPUT);  // sleep() left both lines open-drain
+  touch.wakeup();
+  pinMode(TP_INT, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(TP_INT), touchIsr, FALLING);
+  imuSetEnabled(gStepCounterEnabled);
+  lastInteract = millis();
+  pwrWokeAt = millis();
+  pwrLog("wake: done");  // SLEEPDEBUG
+#endif
+  return true;
+}
+#endif
+
 // brillo segun sueno + inactividad (proteccion del AMOLED)
 void updateBrightness(uint32_t now) {
   // los eventos visibles despiertan la pantalla solos
@@ -1848,6 +1921,11 @@ void updateBrightness(uint32_t now) {
   // (brightness 8) on every press and release. Clamp negative deltas to 0.
   uint32_t idle = (int32_t)(now - lastInteract) > 0 ? (now - lastInteract) : 0;
   dimStage = (idle > 300000) ? 2 : (idle > 90000) ? 1 : 0;
+#if PWR_SLEEP_MODE
+  // Idle on battery: sleep as a PWR tap would, instead of dimming. Not on USB,
+  // where the serial console and tools/send_flash.py need the board awake.
+  if (dimStage >= 1 && !screenOff && !usbPresent() && pwrSleepNow("idle 90 s")) return;
+#endif
   const uint8_t base = brightBase(gBrightLevel, usbPresent());
   uint8_t target = pet.sleeping ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : 60;
