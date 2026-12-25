@@ -130,20 +130,6 @@ static void refreshPower() {
 int batPercent() { refreshPower(); return cachedPct; }
 bool batCharging() { refreshPower(); return cachedCharging; }
 bool usbPresent() { refreshPower(); return cachedUsb; }
-int batMillivolts() { return pmuOk && pmu.isBatteryConnect() ? (int)pmu.getBattVoltage() : -1; }  // SLEEPDEBUG
-// SLEEPDEBUG begin
-#if PWR_SLEEP_MODE
-void pmuRails(char *buf, size_t n) {
-  if (!pmuOk) { snprintf(buf, n, "no PMU"); return; }
-  snprintf(buf, n, "DC1%c DC2%c DC3%c DC4%c DC5%c ALDO1%c ALDO2%c ALDO3%c ALDO4%c BLDO1%c BLDO2%c CPUS%c DLDO1%c DLDO2%c",
-           pmu.isEnableDC1() ? '+' : '-', pmu.isEnableDC2() ? '+' : '-', pmu.isEnableDC3() ? '+' : '-',
-           pmu.isEnableDC4() ? '+' : '-', pmu.isEnableDC5() ? '+' : '-', pmu.isEnableALDO1() ? '+' : '-',
-           pmu.isEnableALDO2() ? '+' : '-', pmu.isEnableALDO3() ? '+' : '-', pmu.isEnableALDO4() ? '+' : '-',
-           pmu.isEnableBLDO1() ? '+' : '-', pmu.isEnableBLDO2() ? '+' : '-', pmu.isEnableCPUSLDO() ? '+' : '-',
-           pmu.isEnableDLDO1() ? '+' : '-', pmu.isEnableDLDO2() ? '+' : '-');
-}
-#endif
-// SLEEPDEBUG end
 void cpuLightSleep(uint32_t ms) {
 #ifdef ESP32
   gpio_wakeup_enable((gpio_num_t)TP_INT, GPIO_INTR_LOW_LEVEL);

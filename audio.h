@@ -42,9 +42,11 @@ void audioSetVolume(uint8_t v);
 uint8_t audioVolume();
 
 void audioBegin();          // init ES8311 + I2S + amplificador + tarea de audio
-// Deep sleep (pwrsleep.cpp, PWR_SLEEP_MODE 2): silence and put the ES8311 in
-// standby. Only audioBegin(), after the restart, brings it back.
+// PWR sleep (pwrsleep.cpp): silence and put the ES8311 in standby. After light
+// sleep audioResume() sets it up again; after deep sleep the restart's
+// audioBegin() does.
 void audioSuspend();
+void audioResume();
 void sfxPlay(uint8_t id);   // encola un efecto (no bloquea el loop)
 void audioSetEnabled(bool on);
 bool audioEnabled();

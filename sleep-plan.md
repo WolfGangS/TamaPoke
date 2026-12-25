@@ -2,7 +2,7 @@
 
 Branch `feature/175C-deepsleep`. Fork addition: the new files are
 `pwrsleep.h` and `pwrsleep.cpp`, with small `#if PWR_SLEEP_MODE` hooks in
-`TamaPoke.ino`, `pin_config.h`, `sdmon.cpp`, `rtcbat.*` and `audio.*`.
+`TamaPoke.ino`, `pin_config.h` and `audio.*`.
 
 ## Goal
 
@@ -29,9 +29,10 @@ clock chip.
     is already waiting (NVS wear).
   - Powers down the IMU and touch (with the touch interrupt detached first),
     sets the panel brightness to 0 and sends display off.
-  - Deep sleep also puts the ES8311 codec in standby (`audioSuspend()`,
-    Espressif's suspend sequence over I2C). After the restart
-    `audioBegin()` sets it up again.
+  - Both modes put the ES8311 codec in standby (`audioSuspend()`,
+    Espressif's suspend sequence over I2C). After light sleep
+    `audioResume()` sets it up again; after deep sleep the restart's
+    `audioBegin()` does.
 - **Idle 90 s:** on battery, the idle timer triggers the same sleep as a PWR
   tap instead of dimming. Not on USB, so the serial console keeps working.
 - **Fixes found on hardware:**
@@ -42,15 +43,15 @@ clock chip.
   - The crash on the second sleep was an interrupt storm: `touch.sleep()`
     drives the touch interrupt line low. Fixed by detaching the interrupt
     first.
-- **Debug log** (everything tagged `SLEEPDEBUG`, so it can be removed later):
-  - A ring log in RTC memory, read with `SLEEPLOG` and emptied with
-    `SLEEPLOG CLEAR`.
-  - It records the battery mV and % before and after each sleep, the reset
-    code at boot, which PMU outputs are on (`rails`), and, in deep sleep, the
-    seconds slept.
+- **Debug log, now removed:** for the hardware tests, a ring log in RTC
+  memory (`SLEEPLOG`) recorded the battery mV and % before and after each
+  sleep, the reset code at boot, which PMU outputs were on, and the seconds
+  slept. It was tagged `SLEEPDEBUG` and taken out once testing was done. The
+  plain `pwrLog` lines on Serial remain.
 - **Verified:**
   - Builds (175, 175c light, 175c deep, 175c none) all compile.
-  - The emulator test suite passes 65/0 with the codec standby.
+  - The emulator test suite passes 65/0 with the codec standby in both
+    modes and the debug log removed.
   - 11+ light-sleep cycles in a row on hardware with no crash.
 
 ## Test results so far
@@ -88,6 +89,15 @@ clock chip.
   - Audio and the PMU came back after every restart.
   - The clock was about 30 min fast over roughly 20–25 h (~2–2.5%).
   - **Conclusion:** the ES8311 was most of the drain.
+- **Light sleep with the codec in standby (24–25 December 2026):**
+  - Slept 33,232 s (9.2 h). Battery 4053 mV → 4045 mV, only 8 mV, and the
+    gauge stayed at 82%. That is within the ±20–30 mV reading jitter, so the
+    drain is under about 1–3 mV/h, too small to measure overnight. A full
+    charge should last well over a week asleep.
+  - Sound came back after every wake, with no restart.
+  - The clock was about 7 min fast over 9.2 h (~1.3%).
+  - **Conclusion:** light sleep is at least as good as deep sleep now, and
+    wakes in about a second with no restart. It stays the 1.75C default.
 - **The schematic** (`hardware/schematic` in the Waveshare 1.75C source):
   - BLDOIN, BLDO1 and BLDO2 are unconnected. BLDO1 does not power the screen
     on this board, unlike the 1.75.
@@ -105,10 +115,9 @@ clock chip.
 2. ~~Audio chip.~~ Done: ES8311 standby before deep sleep cut the drain from
    32 to about 4.3 mV/h. Switching ALDO1 off instead broke the I2C bus (see
    above).
-3. **Codec standby in light sleep too**, so light sleep gets the same saving.
-   On wake the codec has to be set up again, since there's no restart. Then
-   test light sleep for 2–3 h and pick the default mode.
-4. **Smaller savings still possible:**
+3. ~~Codec standby in light sleep too.~~ Done: overnight drain too small to
+   measure. Light sleep stays the default.
+4. **Smaller savings still possible** (probably not worth the risk now):
    - Switch off PMU outputs that power nothing (ALDO2–4, BLDO1–2, DC2–4,
      DLDO1–2, CPUSLDO), but only after checking each against the schematic.
      Never ALDO1 or DC1.
@@ -126,25 +135,23 @@ clock chip.
        sleep is allowed, but the radio may still be on if `linkNowEnd()`
        wasn't called. Trace those paths.
      - Not the cause of the overnight drain, since there was no LAN battle.
-5. **Measure each change** with a 2–3 h unplugged sleep from about 4.0 V,
-   comparing mV/h. Use the deep-sleep build for these tests, since it takes
-   the ESP32 out of the measurement. A USB power meter can't measure this, because sleep is
-   only tested on battery.
+5. **Measuring any further change** needs a sleep of a day or more, unplugged
+   for a few minutes first, since the drain is now below the reading jitter
+   overnight. Battery logging would have to be added back for it.
 
 ## What is left: everything else
 
 - **Clock drift (1–2.5% fast in sleep):** sleep uses the internal RC slow
   clock, and the board has no 32 kHz crystal.
-  - Three readings: about 1.0% (light), 1.4% (deep) and 2–2.5% (deep, 20 h).
+  - Four readings: about 1.0% (light), 1.4% (deep), 2–2.5% (deep, 20 h)
+    and 1.3% (light, 9 h).
     Always fast, but by different amounts each time, probably with
     temperature. A fixed correction factor would still leave large errors.
   - Options: sync over WiFi (NTP) on wake; learn the drift from the user's
     clock corrections after sleeping; or switch the slow clock to the
     internal 8MD256 source (steadier, costs some sleep current, and may not
     be changeable from the Arduino core).
-- **Decide the default mode** (light or deep) once the drain is understood.
-- **Remove the debug code** when testing is done: `grep -n SLEEPDEBUG *.h
-  *.cpp *.ino`.
-- Rerun the arduino-cli builds and `tools/emu/tests/run.sh`, then commit
-  (possibly renaming the branch to `feature/175C-sleep`).
+- ~~Decide the default mode.~~ Light sleep.
+- ~~Remove the debug code.~~ Done.
+- Possibly rename the branch to `feature/175C-sleep`.
 - Not requested: silencing the startup jingle on a deep-sleep wake.

@@ -366,15 +366,27 @@ void audioSetVolume(uint8_t v) {
 }
 uint8_t audioVolume() { return gVol; }
 
-#if PWR_SLEEP_MODE == 2
+#if PWR_SLEEP_MODE
 // Espressif's ES8311 suspend sequence (esp-adf es8311_suspend): DAC volume to 0,
-// analog and digital blocks off. es8311Init() writes every one of these again.
+// analog and digital blocks off. es8311Init() writes every one of these again,
+// which is how both audioResume() and a restart's audioBegin() undo it.
+static bool gSuspended = false;
 void audioSuspend() {
+  if (!gReady) return;     // audio never came up: nothing to suspend or resume
   gReady = false;          // the task stops making sound and drops the amp
+  gSuspended = true;
   digitalWrite(PA, LOW);
   esW(0x32, 0x00); esW(0x17, 0x00); esW(0x0E, 0xFF); esW(0x12, 0x02);
   esW(0x14, 0x00); esW(0x0D, 0xFA); esW(0x15, 0x00); esW(0x37, 0x08);
   esW(0x45, 0x01);
+}
+
+void audioResume() {
+  if (!gSuspended) return;
+  gSuspended = false;
+  // I2S kept running its setup through light sleep; only the codec needs it again
+  if (es8311Init()) gReady = true;
+  else Serial.println("ES8311 no responde tras dormir (audio off)");
 }
 #endif
 

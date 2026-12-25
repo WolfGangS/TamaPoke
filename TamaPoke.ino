@@ -1849,7 +1849,6 @@ void loop() {
 // (light) would lose something: a battle, a link, a transfer, an evolution or
 // ceremony, or a save that may not be written now. Then the tap only darkens
 // the screen, as without PWR_SLEEP_MODE.
-static const char *resetReasonName(int r);  // defined with bootReport()  SLEEPDEBUG
 static uint32_t pwrWokeAt = 0;
 bool pwrSleepNow(const char *why) {
   // The PMU can latch the waking press after pwrLightSleep() has already
@@ -1861,9 +1860,7 @@ bool pwrSleepNow(const char *why) {
   if (screenOff || battleOpen || lan.live() || transferMode() || saveInhibited || focusBlocked ||
       pet.evolving() || pet.ceremony)
     return false;
-  // The boot report is printed before a monitor can reconnect, so repeat why
-  // the firmware last started: a sleep that ended in a crash shows up here.
-  pwrLog("sleep: %s (last start: %s)", why, resetReasonName((int)esp_reset_reason()));  // SLEEPDEBUG: keep just `why`
+  pwrLog("sleep: %s", why);
   uint32_t e = rtcEpoch();
   if (e) pet.lastSeenEpoch = e;
   pet.setScreenOff(true);  // the minutes asleep are minutes with the screen off
@@ -1889,13 +1886,10 @@ bool pwrSleepNow(const char *why) {
   pwrLightSleep();
   // Replay the minutes missed while still "screen off", so a night asleep
   // puts the creature to bed as the dark screen would have.
-  pwrLog("wake: replaying minutes");  // SLEEPDEBUG
   pet.update(millis());
   pet.setScreenOff(false);
-  pwrLog("wake: display on");  // SLEEPDEBUG
   panel->displayOn();
   gBrightNow = 0;  // updateBrightness() re-applies the player's level
-  pwrLog("wake: touch on");  // SLEEPDEBUG
   pinMode(TP_RESET, OUTPUT);  // sleep() left both lines open-drain
   touch.wakeup();
   pinMode(TP_INT, INPUT_PULLUP);
@@ -1903,7 +1897,6 @@ bool pwrSleepNow(const char *why) {
   imuSetEnabled(gStepCounterEnabled);
   lastInteract = millis();
   pwrWokeAt = millis();
-  pwrLog("wake: done");  // SLEEPDEBUG
 #endif
   return true;
 }
